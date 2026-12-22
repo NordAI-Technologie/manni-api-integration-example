@@ -144,3 +144,30 @@ test("terminal failure, nested failure and malformed result are never displayed 
   );
   assert.equal(parseResult({ result }).text, "Bonjour");
 });
+
+test("SID restart requeues the same job without re-uploading or submitting it again", async (t) => {
+  const fileId = "audio-123.wav";
+  const statuses = [
+    { status: "processing", progress: 40, audio_duration_seconds: 60 },
+    { status: "queued", progress: 0, queue_position: 1, queue_length: 2 },
+    { status: "processing", progress: 10 },
+    { status: "completed", progress: 100, result },
+  ];
+  const calls: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    const path = new URL(url, "http://localhost").searchParams.get("path");
+    calls.push(`${init.method} ${path}`);
+    return Response.json({ file_id: fileId, ...statuses.shift() });
+  });
+
+  const progress: (number | null)[] = [];
+  const transcript = await pollTranscriptionStatus(
+    fileId,
+    (value) => progress.push(value),
+    { intervalMs: 1 },
+  );
+
+  assert.equal(transcript.text, "Bonjour");
+  assert.deepEqual(progress, [40, 0, 10, 100]);
+  assert.deepEqual(calls, Array(4).fill(`GET transcribe/${fileId}/status`));
+});
