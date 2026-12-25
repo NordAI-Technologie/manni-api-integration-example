@@ -1,5 +1,46 @@
 # Démo d’intégration de l’API Manni
 
+## Pilote du portail API
+
+Les trois scripts dans [v1](v1) utilisent une clé du portail sur un compte approuvé.
+Exécuter un seul script par fichier sur un serveur de confiance. Chaque exécution
+crée un nouvel envoi. Définir `MANNI_API_URL` avec l’origine HTTPS du pilote
+sans barre finale et injecter `MANNI_API_KEY` depuis le gestionnaire de secrets.
+Le HTTP local est réservé à 127.0.0.1. Aucun préfixe NEXT_PUBLIC.
+Utiliser un WAV PCM 16 bits mono à 16 kHz de dix minutes maximum.
+
+```sh
+node v1/transcribe.mjs audio.wav
+# ou avec Bash, curl et jq
+bash v1/transcribe.sh audio.wav
+# ou avec Python et requests
+python3 v1/transcribe.py audio.wav
+```
+
+Le texte va sur la sortie standard. Protéger cette sortie comme le fichier source.
+Le suivi s’arrête après 120 consultations et chaque requête a un délai de 30 s.
+Pour reprendre un lancement incertain, conserver upload_id et renvoyer la même
+demande avec la même clé et le même Idempotency-Key. Après confirmation,
+reprendre seulement GET /v1/transcriptions/{id} avec le job_id. L’envoi expire
+après une heure et le texte après sept jours. Un résultat partiel ne consomme
+pas de quota. En cas de recovery_required, vérifier le traitement avec l’équipe
+avant une nouvelle tentative.
+
+| HTTP | Action |
+|---|---|
+| 401 ou 403 | Vérifier la clé et le droit au pilote |
+| 402 | Quota épuisé, arrêter les envois |
+| 409 | Vérifier l’identifiant de demande et l’état du travail |
+| 410 | Résultat expiré |
+| 413 | Réduire la durée ou la taille |
+| 429 | Respecter Retry-After avant de reprendre |
+| 503 | Attendre le rétablissement du service |
+
+## Intégration SID existante
+
+Conserver les clés SID et les routes actuelles pour les clients existants.
+Les scripts du pilote sont indépendants de la démo et ne reprennent pas ses clés.
+
 Application Next.js illustrant le contrat SID existant : **upload → lancement confirmé → suivi → résultat**. La clé Manni et la destination de l’API sont configurées exclusivement sur le serveur Next.js. Le navigateur n’envoie ni clé Manni ni adresse de serveur à contacter.
 
 ## Démarrer localement
